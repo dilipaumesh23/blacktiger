@@ -37,10 +37,40 @@ Both the **Valued** and **Complimentary** sections of the table are read and add
 - **Summary mode:** a post-event wrap-up (turnout, no-shows, VIP turnout, busiest 15 minutes, busiest day, best and
   lowest channel turnout). It switches on by itself when nothing has been scanned for 3 hours
 - **Export CSV:** the full breakdown, or just the no-shows
+- **Venue · 3D:** the Festival Arena 3D map (`arena.html`) embedded in the dashboard, fed with the live counts.
+  See [3D venue map](#3d-venue-map) below
 
 Platinumlist only shows totals, so the timeline, live feed and busiest-15-minutes figure come from what the dashboard
 sees while it is open. They are kept in the browser's `localStorage` for that event, so they survive page reloads and
 build up across event days. Arrivals that happened while it was closed are marked as approximate.
+
+## 3D venue map
+
+`arena.html` is a Three.js model of Festival Arena (Dubai Festival City). Opened with `?live=1` (which the dashboard
+does for you), it takes the ticket counts from the dashboard on every refresh:
+
+- Each Platinumlist **tier** fills a list of arena **sections**. Platinumlist has no seat numbers, so tickets fill a
+  section front row first, centre outwards.
+- Seat colours show the tier's real split: **inside now**, **stepped out**, **sold but not arrived**, **unsold**.
+  The standing pit shows one figure per ticket inside.
+- If a tier has more tickets than its sections hold, the extra are listed as "don't fit" and the colours are kept in
+  proportion.
+- **Colour: entry / sales** switches between scan state and plain sold / unsold.
+
+Default tier → section mapping (click any section on the map to change it; changes are saved in that browser):
+
+| Tier | Sections, in fill order | Places |
+|---|---|---|
+| VIP | VIP2, VIP1, VIP3, G2 | 810 |
+| Business | G1, G3 | 648 |
+| Standard | PIT, N2, S2, N1, S1, N3, S3, E2, E1, E3, ACC | 3,632 |
+| Afterparty | not placed (separate event) | – |
+
+Live page: <https://dilipaumesh23.github.io/blacktiger/arena.html?live=1> (empty until the dashboard sends data).
+Without `?live=1` it runs as the original box-office seat picker with sample inventory.
+
+Message the page sends/accepts: `{type:'arena:liveData', event, updated, tiers:[{key, sold, used, inside, out}]}`,
+plus the original `arena:*` postMessage API.
 
 ## Files
 
@@ -48,6 +78,7 @@ build up across event days. Arrivals that happened while it was closed are marke
 |---|---|
 | `index.html` | The setup page with the draggable **Scan Dashboard** bookmark button, plus instructions for computer, Android and iPad |
 | `scan-dashboard.js` | The readable source of the bookmark code |
+| `arena.html` | Festival Arena 3D map; live mode is fed by the dashboard |
 | `build.py` | Rebuilds the bookmark inside `index.html` from `scan-dashboard.js` |
 
 ## Install

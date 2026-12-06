@@ -450,6 +450,13 @@ td .bar i{display:block;height:100%;border-radius:4px;background:var(--ice)}
     </div>
 
     <div class="card">
+      <div class="lblrow"><span class="lbl">Venue · 3D</span>
+        <span style="display:flex;gap:6px;flex-wrap:wrap"><button id="vToggle">Show 3D map</button><button id="vFs">Full screen</button><button id="vTab">Open in new tab</button></span></div>
+      <div id="vWrap" hidden><iframe id="vFrame" title="Festival Arena 3D" allow="fullscreen" style="display:block;width:100%;height:640px;border:0;border-radius:12px;background:#0c1116"></iframe></div>
+      <div class="muted" id="vNote">Festival Arena in 3D, with each tier's tickets placed in its sections and coloured by who is inside, stepped out or not yet arrived.</div>
+    </div>
+
+    <div class="card">
       <div class="lblrow"><span class="lbl">Check-ins over time</span><div class="chips" id="days"></div></div>
       <div class="chart" id="chart"></div>
       <div class="stats" id="tStats"></div>
@@ -524,6 +531,41 @@ td .bar i{display:block;height:100%;border-radius:4px;background:var(--ice)}
   $("sumBtn").onclick = () => setSummary(!summary);
   $("csv").onclick = () => last && downloadCsv("entry", last.rows);
   $("nsCsv").onclick = () => last && downloadCsv("no-shows", last.rows.filter((r) => r.sold > r.used));
+
+  // ---- 3D venue map (arena.html on GitHub Pages), fed with tier counts on every refresh
+  const ARENA_ORIGIN = "https://dilipaumesh23.github.io";
+  const ARENA_URL = ARENA_ORIGIN + "/blacktiger/arena.html";
+  let arenaPopup = null;
+  function arenaPayload() {
+    if (!lastX) return null;
+    return {
+      type: "arena:liveData", event: eventName(), updated: Date.now(),
+      tiers: lastX.tiers.map((t) => ({ key: t.key, sold: t.sold, used: t.used, inside: t.scanIn, out: t.scanOut })),
+    };
+  }
+  function sendArena() {
+    const p = arenaPayload();
+    if (!p) return;
+    const f = $("vFrame");
+    try { if (f.getAttribute("src") && f.contentWindow) f.contentWindow.postMessage(p, ARENA_ORIGIN); } catch (e) {}
+    try { if (arenaPopup && !arenaPopup.closed) arenaPopup.postMessage(p, ARENA_ORIGIN); } catch (e) {}
+  }
+  window.addEventListener("message", (e) => {
+    if (e.origin === ARENA_ORIGIN && e.data && e.data.type === "arena:ready") sendArena();
+  });
+  function showVenue(v) {
+    $("vWrap").hidden = !v;
+    $("vToggle").textContent = v ? "Hide 3D map" : "Show 3D map";
+    if (v && !$("vFrame").getAttribute("src")) $("vFrame").setAttribute("src", ARENA_URL + "?live=1&embed=1");
+    store.set("venue", v ? 1 : 0);
+  }
+  $("vToggle").onclick = () => showVenue($("vWrap").hidden);
+  $("vFs").onclick = () => { showVenue(true); const f = $("vFrame"); if (f.requestFullscreen) f.requestFullscreen().catch(() => {}); };
+  $("vTab").onclick = () => {
+    if (arenaPopup && !arenaPopup.closed) { arenaPopup.focus(); sendArena(); return; }
+    arenaPopup = window.open(ARENA_URL + "?live=1", "festivalArena3d");
+  };
+  if (store.get("venue", 0)) showVenue(true);
 
   function setSummary(v) {
     summary = v;
@@ -641,6 +683,7 @@ td .bar i{display:block;height:100%;border-radius:4px;background:var(--ice)}
     renderBreakdown(d, x);
 
     last = d; lastX = x;
+    sendArena();
     // Post-event: switch to summary on its own once nothing has been scanned for 3 hours
     if (!autoSummaryDone && hist.length > 1) {
       autoSummaryDone = true;

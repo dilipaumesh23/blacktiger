@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Festival Arena 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: venue operations tool, calm and precise, built to sit inside a ticketing dashboard.
+   IDEA: a box-office seating plan you can turn in your hand.
+   PICTURE: the hall itself, full-bleed 3D, stage lit, seats coloured by inventory.
+   COLOUR and TYPE: deep night hall #0c1116, stage magenta accent, inventory green/amber/grey; Archivo.
+   LAYOUT: canvas fills the frame; legend + section list left, selection/cart right, stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f4,#0c1116);--panel:light-dark(rgba(255,255,255,.92),rgba(16,22,29,.9));--ink:light-dark(#121820,#e8edf2);--mute:light-dark(#5a6573,#8d99a6);--line:light-dark(#d4dae1,#243040);--acc:#e0367a;--ok:#2fb873;--held:#e9a23b;--sold:#59626d;--sel:#3a8dff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 Archivo,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;min-height:40px;padding:0 12px}
+button:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%}
+.pane{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(8px);padding:14px 16px;z-index:2}
+#left{top:12px;left:12px;width:300px;max-height:calc(100% - 24px);overflow:auto}
+#right{top:12px;right:12px;width:290px;max-height:calc(100% - 24px);overflow:auto}
+#tools{bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:8px;max-width:calc(100% - 24px)}
+h1{font-size:20px;line-height:1.1;margin:0 0 2px;font-weight:800}
+.sub{color:var(--mute);font-size:13px;margin:0 0 10px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:13px;margin:8px 0 12px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.kpis div{border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.kpis b{display:block;font-size:18px}.kpis span{font-size:12px;color:var(--mute)}
+.sec{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:7px 6px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.sec:hover,.sec.on{border-color:var(--line);background:light-dark(rgba(0,0,0,.03),rgba(255,255,255,.04))}
+.sec .bar{grid-column:1/-1;height:4px;border-radius:2px;background:var(--sold);overflow:hidden}
+.sec .bar i{display:block;height:100%;background:var(--ok)}
+.sec small{color:var(--mute);font-size:12px}
+.tier{font-size:12px;color:var(--mute);margin:10px 0 2px 6px;font-weight:600}
+#detail h2{font-size:17px;margin:0 0 4px}
+#detail p{margin:0 0 8px;color:var(--mute);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 10px}
+.chip{font-size:12px;border-radius:6px;padding:3px 7px;background:var(--sel);color:#fff}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:3px 0}
+.qty{display:flex;align-items:center;gap:8px;margin:8px 0}
+.qty button{width:40px;padding:0}
+.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;width:100%;margin-top:8px}
+#tip{position:fixed;pointer-events:none;z-index:3;background:#0b0f14;color:#fff;font-size:12px;padding:6px 8px;border-radius:6px;display:none;white-space:nowrap}
+#note{font-size:12px;color:var(--mute);margin-top:10px}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:var(--mute);z-index:1}
+body.embed:not(.live) #left,body.embed #note{display:none}
+.live-only{display:none}body.live .live-only{display:block}body.live .sales-only{display:none}
+.lt{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin:0 0 6px;font-size:13px}
+.lt b{font-weight:600}.lt .warn{color:var(--held)}.lt small{display:block;color:var(--mute);font-size:12px}
+.status{font-size:12px;color:var(--mute);margin:-6px 0 10px}.status.err{color:#ef8a8a}
+select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:36px;padding:0 8px;width:100%;margin:4px 0 8px}
+@media(max-width:760px){
+ #left{top:auto;bottom:64px;left:8px;right:8px;width:auto;max-height:34%}
+ #right{top:8px;left:8px;right:8px;width:auto;max-height:30%}
+ #tools{bottom:8px}
+}
+</style>
+<div id="load">Loading Festival Arena 3D…</div>
+<div id="stage"></div>
+
+<aside id="left" class="pane">
+ <h1>Festival Arena</h1>
+ <p class="sub">Dubai Festival City · Al Badia Blvd · 25.21367°N 55.35946°E</p>
+ <p class="status live-only" id="liveStatus">Waiting for the scan dashboard…</p>
+ <div class="kpis" id="kpis"></div>
+ <div class="legend" id="legend">
+  <span><i style="background:var(--ok)"></i>Available</span>
+  <span><i style="background:var(--held)"></i>Held</span>
+  <span><i style="background:var(--sold)"></i>Sold</span>
+  <span><i style="background:var(--sel)"></i>Selected</span>
+ </div>
+ <div id="liveTiers" class="live-only"></div>
+ <div id="list"></div>
+ <p id="note">Concert layout (end stage) on the ~5,000 m² pillar-free hall. Section plan and inventory are sample data — replace via the postMessage API.</p>
+</aside>
+
+<aside id="right" class="pane">
+ <div id="detail"><h2>Pick a section</h2><p>Click any block or seat in the hall. Drag to orbit, scroll to zoom.</p></div>
+ <div id="cart"></div>
+</aside>
+
+<div id="tools" class="pane">
+ <button id="bReset">Overview</button>
+ <button id="bTop">Top-down</button>
+ <button id="bStage">From stage</button>
+ <button id="bRoof">Show roof</button>
+ <button id="bMode" class="live-only">Colour: entry</button>
+ <button id="bGlb">Export .glb</button>
+</div>
+<div id="tip"></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+
+{
+const Q = new URLSearchParams(location.search);
+if (Q.get('embed') === '1') document.body.classList.add('embed');
+// live=1: seats are driven by ticket counts from the Platinumlist scan dashboard (no demo inventory, no cart)
+const LIVE = Q.get('live') === '1';
+if (LIVE) document.body.classList.add('live');
+const DEMO = !LIVE && Q.get('demo') !== '0';
+const CUR = 'AED';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => CUR + ' ' + Math.round(n).toLocaleString('en-US');
+const n0 = n => Math.round(n).toLocaleString('en-US');
+const post = (type, data) => {
+ try { parent !== window && parent.postMessage({type, ...data}, '*'); } catch(e){}
+ try { window.opener && window.opener.postMessage({type, ...data}, '*'); } catch(e){}
+ window.dispatchEvent(new CustomEvent(type, {detail:data})); };
+
+/* ---------- Venue geometry (metres). Hall 84 x 60, ~17 m clear height. Stage at -x end. ---------- */
+const HALL = {x0:-42, x1:42, z0:-30, z1:30, h:17};
+const STAGE_C = new THREE.Vector3(-34, 5, 0);
+const ROWS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const SEAT_W = 0.55, ROW_D = 0.9, RISE = 0.45;
+
+const TIERS = {
+ VIP:{name:'VIP floor', price:1250, color:'#e0367a'},
+ GOLD:{name:'Gold floor', price:650, color:'#d9a441'},
+ SILVER:{name:'Silver stands', price:450, color:'#9fb2c4'},
+ BRONZE:{name:'Bronze stand', price:295, color:'#b07a52'},
+ GA:{name:'Standing pit', price:395, color:'#7c5cff'},
+ ACC:{name:'Accessible', price:295, color:'#2fb0c8'}
+};
+
+const sections = []; const secById = {}; const seatById = {};
+function addSection(s){ sections.push(s); secById[s.id] = s; s.seats?.forEach(t => seatById[t.id] = t); }
+
+// facing helpers: chair model faces -z; rotate to face direction (dx,dz)
+const faceAngle = (dx, dz) => Math.atan2(-dx, -dz);
+
+// Floor blocks: seats face the stage (-x)
+function floorBlock(id, tier, xFront, rows, zA, zB){
+ const n = Math.floor((zB - zA) / SEAT_W), seats = [];
+ for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++){
+  const x = xFront + r * ROW_D, z = zA + (i + .5) * SEAT_W;
+  seats.push({id:`${id}-${ROWS[r]}-${i+1}`, sec:id, row:ROWS[r], num:i+1, p:new THREE.Vector3(x, 0, z), rot:faceAngle(-1, 0), y:0});
+ }
+ addSection({id, tier, kind:'seated', seats, center:new THREE.Vector3(xFront + rows*ROW_D/2, 0, (zA+zB)/2)});
+}
+// Raked stands. dir: 'N' (faces +z), 'S' (faces -z), 'E' (faces -x)
+const risers = [];
+function stand(id, tier, dir, a0, a1, front, rows){
+ const n = Math.floor((a1 - a0) / SEAT_W), seats = [];
+ for (let r = 0; r < rows; r++){
+  const y = (r + 1) * RISE, off = front + r * ROW_D + ROW_D/2;
+  risers.push({dir, a0, a1, d0:front + r*ROW_D, y});
+  for (let i = 0; i < n; i++){
+   const a = a0 + (i + .5) * SEAT_W; let p, rot;
+   if (dir === 'N'){ p = new THREE.Vector3(a, y, -off); rot = faceAngle(0, 1); }
+   else if (dir === 'S'){ p = new THREE.Vector3(a, y, off); rot = faceAngle(0, -1); }
+   else { p = new THREE.Vector3(off, y, a); rot = faceAngle(-1, 0); }
+   seats.push({id:`${id}-${ROWS[r]}-${i+1}`, sec:id, row:ROWS[r], num:i+1, p, rot, y});
+  }
+ }
+ const mid = (a0 + a1)/2, md = front + rows*ROW_D/2, my = rows*RISE/2;
+ const center = dir==='N' ? new THREE.Vector3(mid,my,-md) : dir==='S' ? new THREE.Vector3(mid,my,md) : new THREE.Vector3(md,my,mid);
+ addSection({id, tier, kind:'seated', seats, center});
+}
+
+// VIP rows x -14..-6, Gold rows -4..13, three columns with 2 m aisles
+[['1',-17,-7],['2',-5,5],['3',7,17]].forEach(([k,a,b]) => { floorBlock('VIP'+k,'VIP',-14,9,a,b); floorBlock('G'+k,'GOLD',-4,18,a,b); });
+// Side stands (Silver), 10 rows, three bays each side
+[['1',-22,-10.5],['2',-9.5,2],['3',3,14.5]].forEach(([k,a,b]) => { stand('N'+k,'SILVER','N',a,b,21,10); stand('S'+k,'SILVER','S',a,b,21,10); });
+// Rear stand (Bronze), 12 rows
+[['1',-18,-6.7],['2',-5.7,5.7],['3',6.7,18]].forEach(([k,a,b]) => stand('E'+k,'BRONZE','E',a,b,19,12));
+// Accessible platform behind Gold (12 spaces)
+(() => { const seats=[]; for (let i=0;i<12;i++){ const z=-8.25+i*1.5; seats.push({id:`ACC-A-${i+1}`, sec:'ACC', row:'A', num:i+1, p:new THREE.Vector3(14.6,.6,z), rot:faceAngle(-1,0), y:.6}); }
+ addSection({id:'ACC', tier:'ACC', kind:'seated', seats, center:new THREE.Vector3(14.6,.6,0)}); })();
+// Standing pit
+addSection({id:'PIT', tier:'GA', kind:'standing', capacity:900, sold:0, held:0, rect:[-29,-17,-15.5,17], center:new THREE.Vector3(-22.25,0,0)});
+
+/* ---------- Inventory ---------- */
+function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = rng(20261206);
+sections.forEach(s => {
+ s.price = TIERS[s.tier].price;
+ if (s.kind === 'standing'){ s.sold = DEMO ? 612 : 0; s.held = DEMO ? 40 : 0; return; }
+ const demand = {VIP:.82, GOLD:.64, SILVER:.48, BRONZE:.3, ACC:.25}[s.tier];
+ s.seats.forEach(t => {
+  // front and centre sell first
+  const bias = 1 - (ROWS.indexOf(t.row) / 24) * .5;
+  const v = R();
+  t.status = !DEMO ? 'available' : v < demand*bias ? 'sold' : v < demand*bias + .05 ? 'held' : 'available';
+ });
+});
+let gaQty = 0;
+
+/* ---------- Three.js scene ---------- */
+const host = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({antialias:true, logarithmicDepthBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const dark = () => matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+const camera = new THREE.PerspectiveCamera(45, 1, .5, 800);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI * .495; controls.minDistance = 4; controls.maxDistance = 260;
+
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x20242a, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(40, 90, 30); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04; Object.assign(sun.shadow.camera, {left:-80, right:80, top:80, bottom:-80, far:250}); scene.add(sun);
+
+const M = (c, o={}) => new THREE.MeshStandardMaterial({color:c, roughness:.85, metalness:.05, ...o});
+const box = (w,h,d,mat,x,y,z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat); m.position.set(x,y,z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+
+// Site ground, plaza, parking hint
+// Layered ground planes are spaced far enough apart (and pushed back with polygonOffset) to never fight
+const flat = (c, k) => M(c, {polygonOffset:true, polygonOffsetFactor:k, polygonOffsetUnits:k});
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), flat(0x2a3138, 4)); ground.rotation.x = -Math.PI/2; ground.position.y = -.3; ground.receiveShadow = true; scene.add(ground);
+const plaza = new THREE.Mesh(new THREE.PlaneGeometry(150, 110), flat(0x8b8478, 2)); plaza.rotation.x = -Math.PI/2; plaza.position.set(12,-.15,0); plaza.receiveShadow = true; scene.add(plaza);
+for (let i=0;i<14;i++){ const l = new THREE.Mesh(new THREE.PlaneGeometry(.15, 5), M(0xe8e2d0)); l.rotation.x=-Math.PI/2; l.position.set(-30+i*3,-.08,-62); scene.add(l); }
+// Hall floor
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(84, 60), M(0x3b4148, {roughness:.6})); floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+
+// Shell: four inward-facing wall planes (front side only), so the hall reads as a cut-away from any angle.
+// No floor face here — a shell floor sitting exactly on the hall floor caused z-fighting flicker.
+const shellMat = M(0xcfd3d6);
+[[0,-30,0,84],[0,30,Math.PI,84],[-42,0,Math.PI/2,60],[42,0,-Math.PI/2,60]].forEach(([x,z,ry,w]) => {
+ const wall = new THREE.Mesh(new THREE.PlaneGeometry(w, HALL.h), shellMat); wall.position.set(x, HALL.h/2, z); wall.rotation.y = ry; wall.receiveShadow = true; scene.add(wall); });
+// Exterior facade band (visible from outside) — kept clear of the wall planes
+const fac = M(0xe9e6df); box(84.6,1.2,.3,fac,0,.6,-30.25); box(84.6,1.2,.3,fac,0,.6,30.25); box(.3,1.2,60.6,fac,-42.25,.6,0);
+// Pre-function hall (~1,000 m²) on the east side, glazed
+const pre = new THREE.Group(); scene.add(pre);
+const preFloor = new THREE.Mesh(new THREE.PlaneGeometry(25, 40), M(0xbfb8aa)); preFloor.rotation.x=-Math.PI/2; preFloor.position.set(54.5,0,0); pre.add(preFloor);
+const glass = M(0x7fb4d8, {transparent:true, opacity:.25, roughness:.1, metalness:.3});
+[[54.5,-20,25,.2],[54.5,20,25,.2],[67,0,.2,40]].forEach(([x,z,w,d]) => { const g = new THREE.Mesh(new THREE.BoxGeometry(w,7,d), glass); g.position.set(x,3.5,z); pre.add(g); });
+const preRoof = new THREE.Mesh(new THREE.BoxGeometry(25.4,.5,40.4), M(0xdedad2)); preRoof.position.set(54.5,7.2,0); preRoof.castShadow = true; pre.add(preRoof);
+// Doors from pre-function into hall
+[-12,0,12].forEach(z => box(.4,3,4,M(0x1b1f24),42,1.5,z));
+
+// Roof (toggle) with exposed trusses
+const roof = new THREE.Group(); scene.add(roof);
+const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(85, .6, 61), M(0xd9dcde)); roofSlab.position.y = HALL.h + .3; roofSlab.castShadow = true; roof.add(roofSlab);
+roof.visible = false;
+const trusses = new THREE.Group(); scene.add(trusses);
+for (let x = -38; x <= 38; x += 8){ const t = new THREE.Mesh(new THREE.BoxGeometry(.5,1.6,60), M(0x5a6068,{metalness:.5})); t.position.set(x, HALL.h-.8, 0); trusses.add(t); }
+
+// Stage, wings, LED wall
+const stageMat = M(0x15171b, {roughness:.4});
+box(14, 1.6, 26, stageMat, -35, .8, 0);
+box(5, 1.6, 6, stageMat, -26, .8, 0); // thrust
+const led = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 384; const g = c.getContext('2d');
+ const gr = g.createLinearGradient(0,0,1024,384); gr.addColorStop(0,'#2b0a3d'); gr.addColorStop(.5,'#e0367a'); gr.addColorStop(1,'#1a2a6c'); g.fillStyle = gr; g.fillRect(0,0,1024,384);
+ g.fillStyle = 'rgba(255,255,255,.95)'; g.font = '800 92px Archivo, sans-serif'; g.textAlign = 'center'; g.fillText('FESTIVAL ARENA', 512, 210); g.font = '500 38px Archivo, sans-serif'; g.fillText('DUBAI FESTIVAL CITY', 512, 270);
+ const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const ledWall = new THREE.Mesh(new THREE.PlaneGeometry(22, 8.25), new THREE.MeshBasicMaterial({map:led})); ledWall.position.set(-40.5, 7.2, 0); ledWall.rotation.y = Math.PI/2; scene.add(ledWall);
+[-14, 14].forEach(z => { const s = new THREE.Mesh(new THREE.PlaneGeometry(6, 3.4), new THREE.MeshBasicMaterial({color:0x1d1f3a})); s.position.set(-32, 6.5, z*1.1); s.rotation.y = Math.PI/2; scene.add(s); });
+box(.4, .4, 28, M(0x30343a,{metalness:.6}), -32, 12.5, 0); // lighting truss
+[0xe0367a, 0x4f7bff, 0xffffff].forEach((c, i) => { const sp = new THREE.SpotLight(c, 400, 60, .45, .5); sp.position.set(-32, 12.4, -9 + i*9); sp.target.position.set(-34, 1.6, -9 + i*9); scene.add(sp, sp.target); });
+// PA hangs
+[-15, 15].forEach(z => box(1.2, 5, 1.2, M(0x101214), -29, 11, z));
+// FOH mix position
+box(4, 1.1, 6, M(0x23272d), 16.5, .55, -14);
+
+// Risers for stands
+const riserMat = M(0x2b3138);
+risers.forEach(r => { const len = r.a1 - r.a0, mid = (r.a0 + r.a1)/2, d = r.d0 + ROW_D/2;
+ if (r.dir === 'E') box(ROW_D, r.y, len, riserMat, d, r.y/2, mid);
+ else box(len, r.y, ROW_D, riserMat, mid, r.y/2, r.dir === 'N' ? -d : d); });
+box(1.8, .6, 19.5, M(0x2b3138), 14.6, .3, 0); // accessible platform
+
+// Pit floor area
+const pit = secById.PIT, [px0, pz0, px1, pz1] = pit.rect;
+const pitMesh = new THREE.Mesh(new THREE.PlaneGeometry(px1-px0, pz1-pz0), new THREE.MeshStandardMaterial({color:TIERS.GA.color, transparent:true, opacity:.55, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}));
+pitMesh.rotation.x = -Math.PI/2; pitMesh.position.set((px0+px1)/2, .05, (pz0+pz1)/2); pitMesh.userData.section = 'PIT'; scene.add(pitMesh);
+const barrier = M(0x9aa3ad, {metalness:.6}); box(.15, 1.1, 34, barrier, -29.2, .55, 0); box(.15, 1.1, 34, barrier, -15.3, .55, 0);
+
+// Chair geometry (faces -z)
+const chairGeo = mergeGeometries([
+ new THREE.BoxGeometry(.46, .08, .42).translate(0, .45, 0),
+ new THREE.BoxGeometry(.46, .45, .07).translate(0, .7, .2),
+ new THREE.BoxGeometry(.06, .45, .06).translate(-.2, .22, 0),
+ new THREE.BoxGeometry(.06, .45, .06).translate(.2, .22, 0)
+]);
+const wheelGeo = new THREE.BoxGeometry(.9, .06, 1.2).translate(0, .03, 0);
+const COL = {available:new THREE.Color('#2fb873'), held:new THREE.Color('#e9a23b'), sold:new THREE.Color('#59626d'), selected:new THREE.Color('#3a8dff'), hover:new THREE.Color('#ffffff')};
+// Entry colours (live mode): where each placed ticket is right now
+const LCOL = {inside:new THREE.Color('#2fb873'), out:new THREE.Color('#5aa2ff'), pending:new THREE.Color('#e9a23b'), unsold:new THREE.Color('#3d4650'), unused:new THREE.Color('#1c2229')};
+const LIVE_LEGEND = {inside:'Inside now', out:'Stepped out', pending:'Sold, not arrived', unsold:'Unsold seat', unused:'Not used'};
+let colourMode = 'entry'; // 'entry' | 'sales' (live mode only)
+const seatColour = t => LIVE && colourMode === 'entry' ? LCOL[t.live || 'unused'] : COL[t.status];
+const seatMeshes = [], dummy = new THREE.Object3D();
+sections.filter(s => s.kind === 'seated').forEach(s => {
+ const mesh = new THREE.InstancedMesh(s.id === 'ACC' ? wheelGeo : chairGeo, new THREE.MeshStandardMaterial({roughness:.7}), s.seats.length);
+ mesh.name = 'seats_' + s.id; mesh.castShadow = true; mesh.userData.section = s.id;
+ s.seats.forEach((t, i) => { dummy.position.copy(t.p); dummy.rotation.set(0, t.rot, 0); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); t.i = i; });
+ s.mesh = mesh; seatMeshes.push(mesh); scene.add(mesh);
+});
+function paintSeat(t, hover){ const s = secById[t.sec]; s.mesh.setColorAt(t.i, hover ? COL.hover : seatColour(t)); s.mesh.instanceColor.needsUpdate = true; }
+function paintAll(){ sections.forEach(s => s.seats?.forEach(t => s.mesh.setColorAt(t.i, seatColour(t)))); seatMeshes.forEach(m => m.instanceColor.needsUpdate = true); if (LIVE) paintPit(); }
+
+/* ---------- Live tickets: Platinumlist tiers placed into arena sections ---------- */
+// Which arena sections each Platinumlist tier fills, in fill order. Tier names match case-insensitively.
+// Change any section from the map (click it) — overrides are saved in this browser.
+const DEFAULT_MAP = {
+ VIP: ['VIP2', 'VIP1', 'VIP3', 'G2'],
+ Business: ['G1', 'G3'],
+ Standard: ['PIT', 'N2', 'S2', 'N1', 'S1', 'N3', 'S3', 'E2', 'E1', 'E3', 'ACC']
+};
+const MAP_KEY = 'festivalArena:tierMap';
+let mapOverrides = {}; try { mapOverrides = JSON.parse(localStorage.getItem(MAP_KEY) || '{}'); } catch(e){}
+let liveData = null, liveResult = null;
+// Seats sell best-first: front row, then outward from the middle of the row
+sections.forEach(s => { if (!s.seats) return; const n = Math.max(...s.seats.map(t => t.num));
+ s.order = s.seats.slice().sort((a, b) => ROWS.indexOf(a.row) - ROWS.indexOf(b.row) || Math.abs(a.num - (n+1)/2) - Math.abs(b.num - (n+1)/2) || a.num - b.num); });
+// Stable per-seat hash so seats don't jump between colours on every refresh
+const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+function tierMap(tierKeys){
+ const byTier = {}; const lower = k => String(k).toLowerCase();
+ const keyFor = name => tierKeys.find(k => lower(k) === lower(name)) || name;
+ Object.entries(DEFAULT_MAP).forEach(([t, ids]) => ids.forEach(id => { if (!(id in mapOverrides)) (byTier[keyFor(t)] ||= []).push(id); }));
+ Object.entries(mapOverrides).forEach(([id, t]) => { if (t && secById[id]) (byTier[keyFor(t)] ||= []).push(id); });
+ return byTier;
+}
+function sectionTier(id){ if (!liveResult) return ''; for (const t of liveResult.tiers) if (t.sections.includes(id)) return t.key; return ''; }
+function applyLive(){
+ if (!liveData) return;
+ const tiers = (liveData.tiers || []).filter(t => t && t.key);
+ const map = tierMap(tiers.map(t => t.key));
+ sections.forEach(s => { s.seats?.forEach(t => { t.live = 'unused'; t.status = 'available'; }); if (s.kind === 'standing'){ s.live = {inside:0, out:0, pending:0, unsold:0, placed:0}; s.sold = 0; s.held = 0; } s.liveTier = ''; });
+ const res = [];
+ tiers.forEach(t => {
+  const ids = (map[t.key] || []).filter(id => secById[id]);
+  const slots = [];
+  ids.forEach(id => { const s = secById[id]; s.liveTier = t.key;
+   if (s.kind === 'standing') for (let i = 0; i < s.capacity; i++) slots.push({sec:s, key:id + '#' + i});
+   else s.order.forEach(seat => { seat.live = 'unsold'; slots.push({sec:s, seat, key:seat.id}); }); });
+  const sold = Math.max(0, +t.sold || 0), placed = Math.min(sold, slots.length);
+  const taken = slots.slice(0, placed);
+  // Spread inside / out / not-arrived across the placed tickets, scaled if not all of the tier fits
+  const k = sold ? placed / sold : 0;
+  let nIn = Math.round((+t.inside || 0) * k), nOut = Math.round((+t.out || 0) * k);
+  nIn = Math.min(nIn, placed); nOut = Math.min(nOut, placed - nIn);
+  taken.slice().sort((a, b) => hash(a.key) - hash(b.key)).forEach((sl, i) => {
+   const st = i < nIn ? 'inside' : i < nIn + nOut ? 'out' : 'pending';
+   if (sl.seat){ sl.seat.live = st; sl.seat.status = 'sold'; }
+   else { sl.sec.live[st]++; sl.sec.live.placed++; sl.sec.sold++; }
+  });
+  ids.forEach(id => { const s = secById[id]; if (s.kind === 'standing') s.live.unsold = s.capacity - s.live.placed; });
+  res.push({key:t.key, sold, placed, over:sold - placed, capacity:slots.length, inside:nIn, out:nOut, pending:placed - nIn - nOut, sections:ids, scaled:k < 1 && sold > 0});
+ });
+ liveResult = {tiers:res, event:liveData.event || '', updated:liveData.updated || Date.now()};
+ paintAll(); renderAll();
+}
+
+// Standing pit crowd: one figure per ticket inside, filled from the barrier backwards
+const pitSec = secById.PIT;
+const pitPeople = (() => { const [x0, z0, x1, z1] = pitSec.rect, cap = pitSec.capacity, cols = Math.ceil(Math.sqrt(cap * (z1 - z0) / (x1 - x0)));
+ const geo = new THREE.CylinderGeometry(.17, .2, 1.6, 6).translate(0, .8, 0);
+ const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({roughness:.8}), cap); m.count = 0; m.visible = LIVE;
+ const r = rng(7), rows = Math.ceil(cap / cols);
+ for (let i = 0; i < cap; i++){ const row = Math.floor(i / cols), col = i % cols;
+  dummy.position.set(x0 + .6 + (row + .5) * ((x1 - x0 - 1.2) / rows) + (r() - .5) * .3, 0, z0 + .5 + (col + .5) * ((z1 - z0 - 1) / cols) + (r() - .5) * .3); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, LCOL.inside); }
+ m.instanceColor.needsUpdate = true; scene.add(m); return m; })();
+function paintPit(){ const L = pitSec.live || {inside:0};
+ const show = colourMode === 'entry' ? L.inside : 0;
+ pitPeople.count = Math.min(pitSec.capacity, show); pitPeople.instanceMatrix.needsUpdate = true; }
+
+// Section labels
+const labels = new THREE.Group(); scene.add(labels);
+sections.forEach(s => { const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d');
+ g.fillStyle = TIERS[s.tier].color; g.beginPath(); g.roundRect(8, 8, 240, 80, 18); g.fill();
+ g.fillStyle = '#fff'; g.font = '800 52px Archivo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.id, 128, 50);
+ const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+ const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:tx, depthTest:false})); sp.scale.set(3.6, 1.35, 1); sp.position.copy(s.center).add(new THREE.Vector3(0, s.id==='PIT'?2.5:3.2, 0)); sp.renderOrder = 5; labels.add(sp); });
+
+/* ---------- Camera moves ---------- */
+let tween = null;
+function fly(pos, look, ms = 900){ tween = {p0:camera.position.clone(), t0:controls.target.clone(), p1:pos, t1:look, s:performance.now(), ms}; }
+const VIEWS = {
+ over: () => fly(new THREE.Vector3(70, 62, 78), new THREE.Vector3(0, 0, 0)),
+ top: () => fly(new THREE.Vector3(0.01, 125, 0.01), new THREE.Vector3(0, 0, 0)),
+ stage: () => fly(new THREE.Vector3(-30, 4.5, 0), new THREE.Vector3(20, 2, 0))
+};
+function focusSection(id){ const s = secById[id]; if (!s) return; const c = s.center.clone();
+ const dir = c.clone().sub(STAGE_C).setY(0).normalize(); fly(c.clone().add(dir.multiplyScalar(18)).add(new THREE.Vector3(0, 14, 0)), c); }
+function viewFromSeat(id){ const t = seatById[id]; if (!t) return; fly(t.p.clone().add(new THREE.Vector3(0, 1.2, 0)), STAGE_C.clone(), 1100); }
+
+/* ---------- Interaction ---------- */
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tip = document.getElementById('tip');
+let hovered = null, activeSec = null, downAt = null;
+function pick(e){ const r = renderer.domElement.getBoundingClientRect(); mouse.set((e.clientX - r.left)/r.width*2-1, -(e.clientY - r.top)/r.height*2+1); ray.setFromCamera(mouse, camera);
+ const hit = ray.intersectObjects([...seatMeshes, pitMesh], false)[0]; if (!hit) return null;
+ if (hit.object === pitMesh) return {sec:'PIT'};
+ const s = secById[hit.object.userData.section]; return {sec:s.id, seat:s.seats[hit.instanceId]}; }
+renderer.domElement.addEventListener('pointermove', e => {
+ const h = pick(e);
+ if (hovered?.seat && hovered.seat !== h?.seat) paintSeat(hovered.seat, false);
+ hovered = h;
+ if (h?.seat){ paintSeat(h.seat, true); const tierTxt = LIVE ? (secById[h.sec].liveTier ? secById[h.sec].liveTier + ' · ' : '') + LIVE_LEGEND[h.seat.live || 'unused'] : h.seat.status + ' · ' + fmt(secById[h.sec].price);
+  tip.textContent = `${h.sec} · Row ${h.seat.row} · Seat ${h.seat.num} · ${tierTxt}`; }
+ else if (h && LIVE){ const L = pit.live || {inside:0, placed:0}; tip.textContent = `Standing pit${pit.liveTier ? ' · ' + pit.liveTier : ''} · ${n0(L.inside)} inside · ${n0(L.placed)} tickets placed`; }
+ else if (h) tip.textContent = `Standing pit · ${ (pit.capacity - pit.sold - pit.held).toLocaleString() } left · ${fmt(pit.price)}`;
+ tip.style.display = h ? 'block' : 'none'; tip.style.left = e.clientX + 14 + 'px'; tip.style.top = e.clientY + 14 + 'px';
+ renderer.domElement.style.cursor = h ? 'pointer' : 'grab';
+});
+renderer.domElement.addEventListener('pointerleave', () => { tip.style.display = 'none'; if (hovered?.seat) paintSeat(hovered.seat, false); hovered = null; });
+renderer.domElement.addEventListener('pointerdown', e => downAt = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+ if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+ const h = pick(e); if (!h) return;
+ selectSection(h.sec, false);
+ if (h.seat) toggleSeat(h.seat.id);
+});
+
+function toggleSeat(id){ const t = seatById[id]; if (LIVE || !t || t.status === 'sold' || t.status === 'held') return;
+ t.status = t.status === 'selected' ? 'available' : 'selected'; paintSeat(t, false);
+ const s = secById[t.sec];
+ post('arena:seatToggle', {seatId:t.id, sectionId:t.sec, row:t.row, number:t.num, price:s.price, currency:CUR, selected:t.status === 'selected'});
+ emitSelection(); renderAll(); }
+function selected(){ return Object.values(seatById).filter(t => t.status === 'selected'); }
+function emitSelection(){ const seats = selected().map(t => ({seatId:t.id, sectionId:t.sec, row:t.row, number:t.num, price:secById[t.sec].price}));
+ const ga = gaQty ? [{sectionId:'PIT', quantity:gaQty, price:pit.price}] : [];
+ post('arena:selectionChange', {seats, ga, currency:CUR, total:seats.reduce((a, s) => a + s.price, 0) + gaQty * pit.price}); }
+function selectSection(id, fly = true){ activeSec = id; if (fly) focusSection(id); post('arena:sectionClick', {sectionId:id, ...summary(secById[id])}); renderAll(); }
+
+/* ---------- Panels ---------- */
+function liveSummary(s){
+ const c = {inside:0, out:0, pending:0, unsold:0, unused:0};
+ if (s.kind === 'standing'){ const L = s.live || {}; ['inside','out','pending','unsold'].forEach(k => c[k] = L[k] || 0); if (!s.liveTier) c.unused = s.capacity; }
+ else s.seats.forEach(t => c[t.live || 'unused']++);
+ const capacity = s.kind === 'standing' ? s.capacity : s.seats.length;
+ return {capacity, ...c, placed:c.inside + c.out + c.pending, arrived:c.inside + c.out, sold:c.inside + c.out + c.pending, held:0, available:c.unsold, tier:s.liveTier || '', price:s.price};
+}
+function summary(s){
+ if (LIVE) return liveSummary(s);
+ if (s.kind === 'standing') return {capacity:s.capacity, sold:s.sold, held:s.held, available:s.capacity - s.sold - s.held - gaQty, price:s.price};
+ const c = {available:0, held:0, sold:0, selected:0}; s.seats.forEach(t => c[t.status]++);
+ return {capacity:s.seats.length, ...c, price:s.price};
+}
+function renderLive(){
+ const tot = {capacity:0, placed:0, inside:0, out:0, pending:0};
+ sections.forEach(s => { const m = liveSummary(s); if (!s.liveTier) return; tot.capacity += m.capacity; tot.placed += m.placed; tot.inside += m.inside; tot.out += m.out; tot.pending += m.pending; });
+ const st = document.getElementById('liveStatus');
+ if (liveResult){ const age = Math.round((Date.now() - liveResult.updated) / 1000);
+  st.textContent = (liveResult.event ? liveResult.event + ' · ' : '') + 'live from the scan dashboard · ' + new Date(liveResult.updated).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  st.className = 'status live-only' + (age > 60 ? ' err' : ''); }
+ document.getElementById('kpis').innerHTML = `<div><b class="num">${n0(tot.placed)}</b><span>On the map</span></div><div><b class="num">${tot.placed ? Math.round((tot.inside + tot.out) / tot.placed * 100) : 0}%</b><span>Arrived</span></div><div><b class="num">${n0(tot.inside)}</b><span>Inside now</span></div>`;
+ document.getElementById('legend').innerHTML = colourMode === 'entry'
+  ? Object.entries(LIVE_LEGEND).map(([k, v]) => `<span><i style="background:#${LCOL[k].getHexString()}"></i>${esc(v)}</span>`).join('')
+  : `<span><i style="background:var(--sold)"></i>Ticket sold</span><span><i style="background:var(--ok)"></i>Unsold seat</span>`;
+ document.getElementById('liveTiers').innerHTML = !liveResult ? '' : '<div class="tier" style="margin-left:0">Platinumlist tiers on this map</div>' + liveResult.tiers.map(t => `<div class="lt"><b>${esc(t.key)}</b> <span class="num">${n0(t.placed)} / ${n0(t.sold)} placed</span>
+  <small>${t.sections.length ? esc(t.sections.join(', ')) + ' · ' + n0(t.capacity) + ' places' : 'Not on the map — click a section to assign it'}</small>
+  ${t.over > 0 && t.sections.length ? `<small class="warn">${n0(t.over)} tickets don't fit; inside / out shown in proportion</small>` : ''}</div>`).join('');
+ document.getElementById('list').innerHTML = Object.keys(TIERS).map(k => `<div class="tier">${esc(TIERS[k].name)}</div>` + sections.filter(s => s.tier === k).map(s => { const m = liveSummary(s);
+  return `<div class="sec${s.id === activeSec ? ' on' : ''}" data-id="${esc(s.id)}" tabindex="0" role="button"><b>${esc(s.id)}${m.tier ? ' <small>' + esc(m.tier) + '</small>' : ''}</b><small class="num">${m.tier ? n0(m.inside) + ' in · ' + n0(m.placed) + ' / ' + n0(m.capacity) : 'not used'}</small><div class="bar"><i style="width:${(m.capacity ? m.inside / m.capacity * 100 : 0).toFixed(1)}%"></i></div></div>`; }).join('')).join('');
+ const d = document.getElementById('detail');
+ if (activeSec){ const s = secById[activeSec], m = liveSummary(s), T = TIERS[s.tier];
+  const keys = liveData ? (liveData.tiers || []).map(t => t.key) : Object.keys(DEFAULT_MAP);
+  d.innerHTML = `<h2>${esc(s.id)} · ${esc(T.name)}</h2><p>${s.kind === 'standing' ? 'Standing, ' + n0(s.capacity) + ' capacity' : `${m.capacity} seats · rows A–${esc(s.seats[s.seats.length-1].row)}`}</p>
+  <label style="font-size:13px;color:var(--mute)">Platinumlist tier in this section
+  <select id="tierSel"><option value="">Not used</option>${keys.map(k => `<option${k === m.tier ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
+  <div class="row"><span>Tickets placed</span><b class="num">${n0(m.placed)} / ${n0(m.capacity)}</b></div>
+  <div class="row"><span>Inside now</span><b class="num">${n0(m.inside)}</b></div>
+  <div class="row"><span>Stepped out</span><b class="num">${n0(m.out)}</b></div>
+  <div class="row"><span>Sold, not arrived</span><b class="num">${n0(m.pending)}</b></div>
+  <div class="row"><span>Unsold</span><b class="num">${n0(m.unsold)}</b></div>
+  ${s.kind === 'standing' ? '' : '<button id="bSeatView" style="width:100%;margin-top:6px">View from this section</button>'}
+  <p style="margin-top:10px">Seats aren't assigned on Platinumlist, so tickets fill each section front row first. Colours show the tier's real inside / out / not-arrived split.</p>`;
+ }
+ document.getElementById('cart').innerHTML = '';
+}
+function renderAll(){
+ if (LIVE) return renderLive();
+ let cap = 0, sold = 0, avail = 0;
+ sections.forEach(s => { const m = summary(s); cap += m.capacity; sold += m.sold; avail += m.available; });
+ document.getElementById('kpis').innerHTML = `<div><b class="num">${cap.toLocaleString()}</b><span>Capacity</span></div><div><b class="num">${Math.round(sold/cap*100)}%</b><span>Sold</span></div><div><b class="num">${avail.toLocaleString()}</b><span>Available</span></div>`;
+ const tiers = Object.keys(TIERS);
+ document.getElementById('list').innerHTML = tiers.map(k => `<div class="tier">${esc(TIERS[k].name)} · ${fmt(TIERS[k].price)}</div>` + sections.filter(s => s.tier === k).map(s => { const m = summary(s);
+  return `<div class="sec${s.id === activeSec ? ' on' : ''}" data-id="${esc(s.id)}" tabindex="0" role="button"><b>${esc(s.id)}</b><small class="num">${m.available.toLocaleString()} / ${m.capacity.toLocaleString()} left</small><div class="bar"><i style="width:${(m.available/m.capacity*100).toFixed(1)}%"></i></div></div>`; }).join('')).join('');
+ const d = document.getElementById('detail');
+ if (activeSec){ const s = secById[activeSec], m = summary(s), T = TIERS[s.tier];
+  d.innerHTML = `<h2>${esc(s.id)} · ${esc(T.name)}</h2><p>${s.kind === 'standing' ? 'General admission, first come first served.' : `${m.capacity} seats · rows A–${esc(s.seats[s.seats.length-1].row)}`}</p>
+  <div class="row"><span>Price</span><b class="num">${fmt(s.price)}</b></div>
+  <div class="row"><span>Available</span><b class="num">${m.available.toLocaleString()}</b></div>
+  <div class="row"><span>Held</span><b class="num">${m.held.toLocaleString()}</b></div>
+  <div class="row"><span>Sold</span><b class="num">${m.sold.toLocaleString()}</b></div>
+  ${s.kind === 'standing' ? `<div class="qty"><button id="gaMinus" aria-label="Fewer">−</button><b class="num">${gaQty}</b><button id="gaPlus" aria-label="More">+</button><span>tickets</span></div>` : `<p>Click green seats to select. </p><button id="bSeatView" style="width:100%">View from this section</button>`}`;
+ }
+ const sel = selected(), total = sel.reduce((a, t) => a + secById[t.sec].price, 0) + gaQty * pit.price;
+ document.getElementById('cart').innerHTML = (sel.length || gaQty) ? `<hr style="border:0;border-top:1px solid var(--line);margin:12px 0"><b>Your selection</b>
+  <div class="chips">${sel.map(t => `<span class="chip">${esc(t.id)}</span>`).join('')}${gaQty ? `<span class="chip">PIT × ${gaQty}</span>` : ''}</div>
+  <div class="row"><span>${sel.length + gaQty} ticket${sel.length + gaQty > 1 ? 's' : ''}</span><b class="num">${fmt(total)}</b></div>
+  <button class="primary" id="bCheckout">Continue to checkout</button><button id="bClear" style="width:100%;margin-top:6px">Clear</button>` : '';
+}
+document.getElementById('list').addEventListener('click', e => { const el = e.target.closest('.sec'); if (el) selectSection(el.dataset.id); });
+document.getElementById('list').addEventListener('keydown', e => { const el = e.target.closest('.sec'); if (el && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); selectSection(el.dataset.id); } });
+document.getElementById('right').addEventListener('click', e => {
+ const id = e.target.id;
+ if (id === 'gaPlus' && gaQty < pit.capacity - pit.sold - pit.held){ gaQty++; emitSelection(); renderAll(); }
+ if (id === 'gaMinus' && gaQty > 0){ gaQty--; emitSelection(); renderAll(); }
+ if (id === 'bSeatView'){ const s = secById[activeSec]; const t = s.seats.find(x => x.status === 'selected') || s.seats[Math.floor(s.seats.length/2)]; viewFromSeat(t.id); }
+ if (id === 'bClear'){ selected().forEach(t => t.status = 'available'); gaQty = 0; paintAll(); emitSelection(); renderAll(); }
+ if (id === 'bCheckout'){ emitSelection(); post('arena:checkout', {seats:selected().map(t => t.id), ga:gaQty}); e.target.textContent = 'Sent to dashboard ✓'; }
+});
+document.getElementById('bReset').onclick = () => { activeSec = null; VIEWS.over(); renderAll(); document.getElementById('detail').innerHTML = '<h2>Pick a section</h2><p>Click any block or seat in the hall. Drag to orbit, scroll to zoom.</p>'; };
+document.getElementById('right').addEventListener('change', e => {
+ if (e.target.id !== 'tierSel' || !activeSec) return;
+ mapOverrides[activeSec] = e.target.value;
+ try { localStorage.setItem(MAP_KEY, JSON.stringify(mapOverrides)); } catch(err){}
+ post('arena:tierMap', {sectionId:activeSec, tier:e.target.value, overrides:mapOverrides});
+ applyLive(); if (!liveData) renderAll();
+});
+document.getElementById('bMode').onclick = e => { colourMode = colourMode === 'entry' ? 'sales' : 'entry'; e.target.textContent = 'Colour: ' + colourMode; paintAll(); renderAll(); };
+document.getElementById('bTop').onclick = VIEWS.top;
+document.getElementById('bStage').onclick = VIEWS.stage;
+document.getElementById('bRoof').onclick = e => { roof.visible = !roof.visible; e.target.textContent = roof.visible ? 'Hide roof' : 'Show roof'; };
+document.getElementById('bGlb').onclick = e => {
+ const btn = e.target; labels.visible = false; const rv = roof.visible; roof.visible = true;
+ new GLTFExporter().parse(scene, buf => {
+  labels.visible = true; roof.visible = rv;
+  const blob = new Blob([buf], {type:'model/gltf-binary'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'festival-arena.glb'; document.body.appendChild(a); a.click(); a.remove();
+  post('arena:glb', {bytes:buf.byteLength}); btn.textContent = 'Exported .glb';
+ }, err => { labels.visible = true; roof.visible = rv; btn.textContent = 'Export blocked here'; }, {binary:true});
+};
+
+/* ---------- Dashboard API (postMessage) ---------- */
+function layout(){ return sections.map(s => ({id:s.id, tier:s.tier, tierName:TIERS[s.tier].name, kind:s.kind, price:s.price, capacity:s.kind === 'standing' ? s.capacity : s.seats.length,
+ seats:s.seats ? s.seats.map(t => ({id:t.id, row:t.row, number:t.num})) : undefined})); }
+window.addEventListener('message', ev => { const m = ev.data; if (!m || typeof m.type !== 'string' || !m.type.startsWith('arena:')) return;
+ switch (m.type){
+  case 'arena:getLayout': ev.source?.postMessage({type:'arena:layout', venue:'Festival Arena, Dubai Festival City', sections:layout()}, '*'); break;
+  case 'arena:setInventory': Object.entries(m.sections || {}).forEach(([id, v]) => { const s = secById[id]; if (!s) return;
+    if (v.price != null) s.price = +v.price;
+    if (s.kind === 'standing'){ ['capacity','sold','held'].forEach(k => v[k] != null && (s[k] = +v[k])); return; }
+    if (v.defaultStatus) s.seats.forEach(t => t.status = v.defaultStatus);
+    Object.entries(v.seats || {}).forEach(([sid, st]) => { if (seatById[sid] && COL[st]) seatById[sid].status = st; }); });
+   paintAll(); renderAll(); break;
+  case 'arena:setSeatStatus': (m.seatIds || []).forEach(id => { if (seatById[id] && COL[m.status]) seatById[id].status = m.status; }); paintAll(); renderAll(); break;
+  // {type:'arena:liveData', event, updated, tiers:[{key:'VIP', sold, inside, out}]}  — sent by the scan dashboard on every refresh
+  case 'arena:liveData': if (!LIVE) break; liveData = m; applyLive(); break;
+  case 'arena:resetTierMap': mapOverrides = {}; try { localStorage.removeItem(MAP_KEY); } catch(e){} applyLive(); renderAll(); break;
+  case 'arena:focusSection': selectSection(m.sectionId); break;
+  case 'arena:viewFromSeat': viewFromSeat(m.seatId); break;
+  case 'arena:clearSelection': selected().forEach(t => t.status = 'available'); gaQty = 0; paintAll(); renderAll(); break;
+ } });
+window.FestivalArena = {layout, focusSection, viewFromSeat, toggleSeat, sections:secById, seats:seatById};
+
+/* ---------- Loop ---------- */
+function resize(){ const w = host.clientWidth, h = host.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+const ro = new ResizeObserver(resize); ro.observe(host);
+const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2;
+function bg(){ const d = dark(); scene.background = new THREE.Color(d ? 0x0c1116 : 0xdfe6ec); scene.fog = new THREE.Fog(scene.background, 180, 380); }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', bg);
+new MutationObserver(bg).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+renderer.setAnimationLoop(now => {
+ if (tween){ const k = Math.min(1, (now - tween.s) / tween.ms), e = ease(k); camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if (k === 1) tween = null; }
+ controls.update(); renderer.render(scene, camera);
+});
+bg(); paintAll(); resize();
+camera.position.set(95, 80, 105); controls.target.set(0,0,0); VIEWS.over();
+document.getElementById('load').remove();
+if (LIVE){
+ document.getElementById('note').textContent = 'Live mode: seat colours come from the Platinumlist scan dashboard. Platinumlist has no seat numbers, so each tier fills its sections front row first.';
+ document.getElementById('detail').innerHTML = '<h2>Pick a section</h2><p>Click a block to see its tickets or change which Platinumlist tier sits there. Drag to orbit, scroll to zoom.</p>';
+ setInterval(() => { if (liveResult) document.getElementById('liveStatus').classList.toggle('err', Date.now() - liveResult.updated > 60000); }, 15000);
+}
+renderAll();
+post('arena:ready', {venue:'Festival Arena, Dubai Festival City', lat:25.2136661, lng:55.3594556, sections:sections.map(s => ({id:s.id, tier:s.tier, ...summary(s)}))});
+}
+</script>
+</body>
+</html>
