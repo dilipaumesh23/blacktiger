@@ -57,14 +57,16 @@ does for you), it takes the ticket counts from the dashboard on every refresh:
   proportion.
 - **Colour: entry / sales** switches between scan state and plain sold / unsold.
 
-Default tier → section mapping (click any section on the map to change it; changes are saved in that browser):
+The arena is zoned for the event's three Platinumlist ticket types (list prices from the sales report):
 
-| Tier | Sections, in fill order | Places |
-|---|---|---|
-| VIP | VIP2, VIP1, VIP3, G2 | 810 |
-| Business | G1, G3 | 648 |
-| Standard | PIT, N2, S2, N1, S1, N3, S3, E2, E1, E3, ACC | 2,832 |
-| Afterparty | not placed (separate event) | – |
+| Ticket type | Price | Sections, in fill order | Places |
+|---|---|---|---|
+| VIP | AED 3,633 | VIP2, VIP1, VIP3: front floor, 12 rows | 648 |
+| Business | AED 1,207 | B2, B1, B3: rear floor, 17 rows | 918 |
+| Standard | AED 694 | PIT (standing), side stands N/S 1–3, rear stand E1–3, accessible platform | 2,832 |
+| Afterparty | – | not placed (separate event) | – |
+
+Click any section on the map to move it to another ticket type; changes are saved in that browser.
 
 Live page: <https://dilipaumesh23.github.io/blacktiger/arena.html?live=1> (empty until the dashboard sends data).
 Without `?live=1` it runs as the original box-office seat picker with sample inventory.

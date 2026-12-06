@@ -82,7 +82,7 @@ select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(-
  </div>
  <div id="liveTiers" class="live-only"></div>
  <div id="list"></div>
- <p id="note">Concert layout (end stage) on the ~5,000 m² pillar-free hall. Section plan and inventory are sample data — replace via the postMessage API.</p>
+ <p id="note">End-stage layout on the ~5,000 m² pillar-free hall, zoned for the event's three ticket types: VIP (front floor), Business (rear floor) and Standard (standing pit, stands and accessible platform). Inventory here is sample data — replace via the postMessage API.</p>
 </aside>
 
 <aside id="right" class="pane">
@@ -131,13 +131,11 @@ const STAGE_C = new THREE.Vector3(-34, 5, 0);
 const ROWS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const SEAT_W = 0.55, ROW_D = 0.9, RISE = 0.45;
 
+// The event's three Platinumlist zones (list prices from the Platinumlist sales report)
 const TIERS = {
- VIP:{name:'VIP floor', price:1250, color:'#e0367a'},
- GOLD:{name:'Gold floor', price:650, color:'#d9a441'},
- SILVER:{name:'Silver stands', price:450, color:'#9fb2c4'},
- BRONZE:{name:'Bronze stand', price:295, color:'#b07a52'},
- GA:{name:'Standing pit', price:395, color:'#7c5cff'},
- ACC:{name:'Accessible', price:295, color:'#2fb0c8'}
+ VIP:{name:'VIP', price:3633, color:'#e0367a', where:'Front floor, rows A–M'},
+ BUSINESS:{name:'Business', price:1207, color:'#d9a441', where:'Rear floor'},
+ STANDARD:{name:'Standard', price:694, color:'#7c9cc4', where:'Standing pit, side and rear stands, accessible platform'}
 };
 
 const sections = []; const secById = {}; const seatById = {};
@@ -175,17 +173,18 @@ function stand(id, tier, dir, a0, a1, front, rows){
  addSection({id, tier, kind:'seated', seats, center});
 }
 
-// VIP rows x -14..-6, Gold rows -4..13, three columns with 2 m aisles
-[['1',-17,-7],['2',-5,5],['3',7,17]].forEach(([k,a,b]) => { floorBlock('VIP'+k,'VIP',-14,9,a,b); floorBlock('G'+k,'GOLD',-4,18,a,b); });
-// Side stands (Silver), 10 rows, three bays each side
-[['1',-22,-10.5],['2',-9.5,2],['3',3,14.5]].forEach(([k,a,b]) => { stand('N'+k,'SILVER','N',a,b,21,10); stand('S'+k,'SILVER','S',a,b,21,10); });
-// Rear stand (Bronze), 12 rows
-[['1',-18,-6.7],['2',-5.7,5.7],['3',6.7,18]].forEach(([k,a,b]) => stand('E'+k,'BRONZE','E',a,b,19,12));
-// Accessible platform behind Gold (12 spaces)
+// VIP: front floor, 12 rows x -14..-4.1 (648 seats). Business: rear floor, 17 rows x -2.5..11.9 (918 seats).
+// Three columns with 2 m aisles; a 1.6 m cross-aisle separates VIP from Business.
+[['1',-17,-7],['2',-5,5],['3',7,17]].forEach(([k,a,b]) => { floorBlock('VIP'+k,'VIP',-14,12,a,b); floorBlock('B'+k,'BUSINESS',-2.5,17,a,b); });
+// Standard: side stands, 10 rows, three bays each side
+[['1',-22,-10.5],['2',-9.5,2],['3',3,14.5]].forEach(([k,a,b]) => { stand('N'+k,'STANDARD','N',a,b,21,10); stand('S'+k,'STANDARD','S',a,b,21,10); });
+// Standard: rear stand, 12 rows
+[['1',-18,-6.7],['2',-5.7,5.7],['3',6.7,18]].forEach(([k,a,b]) => stand('E'+k,'STANDARD','E',a,b,19,12));
+// Standard: accessible platform behind Business (12 spaces)
 (() => { const seats=[]; for (let i=0;i<12;i++){ const z=-8.25+i*1.5; seats.push({id:`ACC-A-${i+1}`, sec:'ACC', row:'A', num:i+1, p:new THREE.Vector3(14.6,.6,z), rot:faceAngle(-1,0), y:.6}); }
- addSection({id:'ACC', tier:'ACC', kind:'seated', seats, center:new THREE.Vector3(14.6,.6,0)}); })();
-// Standing pit
-addSection({id:'PIT', tier:'GA', kind:'standing', capacity:900, sold:0, held:0, rect:[-29,-17,-15.5,17], center:new THREE.Vector3(-22.25,0,0)});
+ addSection({id:'ACC', tier:'STANDARD', kind:'seated', seats, center:new THREE.Vector3(14.6,.6,0)}); })();
+// Standard: standing pit
+addSection({id:'PIT', tier:'STANDARD', kind:'standing', capacity:900, sold:0, held:0, rect:[-29,-17,-15.5,17], center:new THREE.Vector3(-22.25,0,0)});
 
 /* ---------- Inventory ---------- */
 function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -193,7 +192,7 @@ const R = rng(20261206);
 sections.forEach(s => {
  s.price = TIERS[s.tier].price;
  if (s.kind === 'standing'){ s.sold = DEMO ? 612 : 0; s.held = DEMO ? 40 : 0; return; }
- const demand = {VIP:.82, GOLD:.64, SILVER:.48, BRONZE:.3, ACC:.25}[s.tier];
+ const demand = {VIP:.82, BUSINESS:.6, STANDARD:.45}[s.tier];
  s.seats.forEach(t => {
   // front and centre sell first
   const bias = 1 - (ROWS.indexOf(t.row) / 24) * .5;
@@ -281,7 +280,7 @@ box(1.8, .6, 19.5, M(0x2b3138), 14.6, .3, 0); // accessible platform
 
 // Pit floor area
 const pit = secById.PIT, [px0, pz0, px1, pz1] = pit.rect;
-const pitMesh = new THREE.Mesh(new THREE.PlaneGeometry(px1-px0, pz1-pz0), new THREE.MeshStandardMaterial({color:TIERS.GA.color, transparent:true, opacity:.55, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}));
+const pitMesh = new THREE.Mesh(new THREE.PlaneGeometry(px1-px0, pz1-pz0), new THREE.MeshStandardMaterial({color:TIERS.STANDARD.color, transparent:true, opacity:.55, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}));
 pitMesh.rotation.x = -Math.PI/2; pitMesh.position.set((px0+px1)/2, .05, (pz0+pz1)/2); pitMesh.userData.section = 'PIT'; scene.add(pitMesh);
 const barrier = M(0x9aa3ad, {metalness:.6}); box(.15, 1.1, 34, barrier, -29.2, .55, 0); box(.15, 1.1, 34, barrier, -15.3, .55, 0);
 
@@ -313,11 +312,11 @@ function paintAll(){ sections.forEach(s => s.seats?.forEach(t => s.mesh.setColor
 // Which arena sections each Platinumlist tier fills, in fill order. Tier names match case-insensitively.
 // Change any section from the map (click it) — overrides are saved in this browser.
 const DEFAULT_MAP = {
- VIP: ['VIP2', 'VIP1', 'VIP3', 'G2'],
- Business: ['G1', 'G3'],
+ VIP: ['VIP2', 'VIP1', 'VIP3'],
+ Business: ['B2', 'B1', 'B3'],
  Standard: ['PIT', 'N2', 'S2', 'N1', 'S1', 'N3', 'S3', 'E2', 'E1', 'E3', 'ACC']
 };
-const MAP_KEY = 'festivalArena:tierMap';
+const MAP_KEY = 'festivalArena:tierMap:v2';
 let mapOverrides = {}; try { mapOverrides = JSON.parse(localStorage.getItem(MAP_KEY) || '{}'); } catch(e){}
 let liveData = null, liveResult = null;
 // Seats sell best-first: front row, then outward from the middle of the row
@@ -462,8 +461,9 @@ function renderLive(){
  document.getElementById('liveTiers').innerHTML = !liveResult ? '' : '<div class="tier" style="margin-left:0">Platinumlist tiers on this map</div>' + liveResult.tiers.map(t => `<div class="lt"><b>${esc(t.key)}</b> <span class="num">${n0(t.placed)} / ${n0(t.sold)} placed</span>
   <small>${t.sections.length ? esc(t.sections.join(', ')) + ' · ' + n0(t.capacity) + ' places' : 'Not on the map — click a section to assign it'}</small>
   ${t.over > 0 && t.sections.length ? `<small class="warn">${n0(t.over)} tickets don't fit; inside / out shown in proportion</small>` : ''}</div>`).join('');
- document.getElementById('list').innerHTML = Object.keys(TIERS).map(k => `<div class="tier">${esc(TIERS[k].name)}</div>` + sections.filter(s => s.tier === k).map(s => { const m = liveSummary(s);
-  return `<div class="sec${s.id === activeSec ? ' on' : ''}" data-id="${esc(s.id)}" tabindex="0" role="button"><b>${esc(s.id)}${m.tier ? ' <small>' + esc(m.tier) + '</small>' : ''}</b><small class="num">${m.tier ? n0(m.inside) + ' in · ' + n0(m.placed) + ' / ' + n0(m.capacity) : 'not used'}</small><div class="bar"><i style="width:${(m.capacity ? m.inside / m.capacity * 100 : 0).toFixed(1)}%"></i></div></div>`; }).join('')).join('');
+ document.getElementById('list').innerHTML = Object.keys(TIERS).map(k => `<div class="tier">${esc(TIERS[k].name)} · ${fmt(TIERS[k].price)}<br><span style="font-weight:400">${esc(TIERS[k].where)}</span></div>` + sections.filter(s => s.tier === k).map(s => { const m = liveSummary(s);
+  const moved = m.tier && m.tier.toLowerCase() !== TIERS[s.tier].name.toLowerCase();
+  return `<div class="sec${s.id === activeSec ? ' on' : ''}" data-id="${esc(s.id)}" tabindex="0" role="button"><b>${esc(s.id)}${moved ? ' <small>→ ' + esc(m.tier) + '</small>' : ''}</b><small class="num">${m.tier ? n0(m.inside) + ' in · ' + n0(m.placed) + ' / ' + n0(m.capacity) : 'not used'}</small><div class="bar"><i style="width:${(m.capacity ? m.inside / m.capacity * 100 : 0).toFixed(1)}%"></i></div></div>`; }).join('')).join('');
  const d = document.getElementById('detail');
  if (activeSec){ const s = secById[activeSec], m = liveSummary(s), T = TIERS[s.tier];
   const keys = liveData ? (liveData.tiers || []).map(t => t.key) : Object.keys(DEFAULT_MAP);
@@ -486,7 +486,7 @@ function renderAll(){
  sections.forEach(s => { const m = summary(s); cap += m.capacity; sold += m.sold; avail += m.available; });
  document.getElementById('kpis').innerHTML = `<div><b class="num">${cap.toLocaleString()}</b><span>Capacity</span></div><div><b class="num">${Math.round(sold/cap*100)}%</b><span>Sold</span></div><div><b class="num">${avail.toLocaleString()}</b><span>Available</span></div>`;
  const tiers = Object.keys(TIERS);
- document.getElementById('list').innerHTML = tiers.map(k => `<div class="tier">${esc(TIERS[k].name)} · ${fmt(TIERS[k].price)}</div>` + sections.filter(s => s.tier === k).map(s => { const m = summary(s);
+ document.getElementById('list').innerHTML = tiers.map(k => `<div class="tier">${esc(TIERS[k].name)} · ${fmt(TIERS[k].price)} · ${esc(TIERS[k].where)}</div>` + sections.filter(s => s.tier === k).map(s => { const m = summary(s);
   return `<div class="sec${s.id === activeSec ? ' on' : ''}" data-id="${esc(s.id)}" tabindex="0" role="button"><b>${esc(s.id)}</b><small class="num">${m.available.toLocaleString()} / ${m.capacity.toLocaleString()} left</small><div class="bar"><i style="width:${(m.available/m.capacity*100).toFixed(1)}%"></i></div></div>`; }).join('')).join('');
  const d = document.getElementById('detail');
  if (activeSec){ const s = secById[activeSec], m = summary(s), T = TIERS[s.tier];
