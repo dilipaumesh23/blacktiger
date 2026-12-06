@@ -63,7 +63,7 @@ Default tier → section mapping (click any section on the map to change it; cha
 |---|---|---|
 | VIP | VIP2, VIP1, VIP3, G2 | 810 |
 | Business | G1, G3 | 648 |
-| Standard | PIT, N2, S2, N1, S1, N3, S3, E2, E1, E3, ACC | 3,632 |
+| Standard | PIT, N2, S2, N1, S1, N3, S3, E2, E1, E3, ACC | 2,832 |
 | Afterparty | not placed (separate event) | – |
 
 Live page: <https://dilipaumesh23.github.io/blacktiger/arena.html?live=1> (empty until the dashboard sends data).
